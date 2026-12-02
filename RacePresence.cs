@@ -9,6 +9,7 @@ using MegaCrit.Sts2.Core.Nodes;
 using MegaCrit.Sts2.Core.Nodes.Screens.Map;
 using MegaCrit.Sts2.Core.Platform;
 using MegaCrit.Sts2.Core.Platform.Steam;
+using MegaCrit.Sts2.Core.Rooms;
 using MegaCrit.Sts2.Core.Runs;
 using Steamworks;
 
@@ -39,11 +40,13 @@ internal sealed partial class RacePresence
     internal static RacePresence? Current { get; private set; }
     internal RaceMember[] Members { get; }
     internal RaceBoard Board => _board;
+    internal RaceScoring Scoring { get; } = new();
     internal bool IsHost => _host != null;
     internal bool IsRestartingAttempt { get; private set; }
     internal bool IsReviewing { get; private set; }
-    internal bool CanForfeit => !IsReviewing && !IsRestartingAttempt && !_board.Dissolved &&
-        _localStatus == RacePlayerStatus.Racing && RunManager.Instance.IsInProgress && !RunManager.Instance.HasRunEnded;
+    internal bool TracksScore => !IsReviewing && !_board.Dissolved && _localStatus == RacePlayerStatus.Racing;
+    internal bool CanForfeit => TracksScore && !IsRestartingAttempt &&
+        RunManager.Instance.IsInProgress && !RunManager.Instance.HasRunEnded;
 
     private RacePresence(NGame game, StartRunLobby lobby, RaceLaunch launch)
     {
@@ -57,7 +60,7 @@ internal sealed partial class RacePresence
             .Select(player => new RaceMember(player.id, player.slotId, PlayerName(player.id, player.slotId))).ToArray();
         var ids = Members.Select(member => member.Id);
         _standings = IsHost ? new RaceStandings(ids) : null;
-        _board = new RaceBoard(ids.Select(id => new RaceEntry(id)).ToArray(), [], false);
+        _board = new RaceBoard(ids.Select(id => new RaceEntry(id, RaceScore.Empty)).ToArray(), [], false);
         _timer = new Godot.Timer { WaitTime = 0.02, ProcessMode = Node.ProcessModeEnum.Always };
         _timer.Timeout += Poll;
         _network.RegisterMessageHandler<RaceWireMessage>(OnMessage);
@@ -82,6 +85,7 @@ internal sealed partial class RacePresence
             SteamMatchmaking.SetLobbyJoinable(room, false);
         }
         _game.AddChild(_timer);
+        RunManager.Instance.RoomEntered += OnRoomEntered;
         _timer.Start();
     }
 
@@ -94,6 +98,7 @@ internal sealed partial class RacePresence
         Current = null;
         session._timer.Stop();
         session._timer.QueueFree();
+        RunManager.Instance.RoomEntered -= session.OnRoomEntered;
         session._network.UnregisterMessageHandler<RaceWireMessage>(session.OnMessage);
         session._network.UnregisterMessageHandler<RaceCardMessage>(session.OnCardMessage);
         session._network.Disconnected -= session.OnDisconnected;
@@ -116,6 +121,15 @@ internal sealed partial class RacePresence
     {
         string name = PlatformUtil.GetPlayerNameRaw(_network.Platform, id) ?? "";
         return !string.IsNullOrWhiteSpace(name) ? name : MainFile.Text($"Player {slot + 1}", $"玩家 {slot + 1}");
+    }
+
+    private void OnRoomEntered()
+    {
+        if (TracksScore && RaceSaveIsolation.IsActive &&
+            RunManager.Instance.DebugOnlyGetState() is { CurrentRoom: not null and not MapRoom } state)
+        {
+            Scoring.EnterRoom(state);
+        }
     }
 
     private void Poll()
@@ -157,7 +171,7 @@ internal sealed partial class RacePresence
         var paths = Enumerable.Range(0, state.CurrentActIndex + 1)
             .Select(index => _paths.GetValueOrDefault(index) ?? []).ToArray();
         var report = new RaceReport(status, new RacePosition(state.CurrentActIndex, state.TotalFloor,
-            player.Creature.CurrentHp, player.Creature.MaxHp, paths));
+            player.Creature.CurrentHp, player.Creature.MaxHp, paths), Scoring.Snapshot());
         string payload = JsonSerializer.Serialize(report);
         if (payload == _lastProgress)
         {
@@ -188,7 +202,7 @@ internal sealed partial class RacePresence
         if (message.IsBoard && sender == _hostId && !_board.Dissolved &&
             message.Read<RaceBoard>() is { } board && board.Entries?.Length == Members.Length &&
             board.Winners != null && Members.All(member => board.Entries.Count(entry => entry?.Id == member.Id) == 1) &&
-            board.Entries.All(entry => entry.Position == null || entry.Position.IsValid()) &&
+            board.Entries.All(entry => entry.Score?.IsValid() == true && (entry.Position == null || entry.Position.IsValid())) &&
             board.Winners.All(id => Members.Any(member => member.Id == id)))
         {
             // The periodic resend also covers peers which were still loading when the board first changed.

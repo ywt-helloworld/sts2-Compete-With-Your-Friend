@@ -35,6 +35,10 @@ internal sealed partial class RacePresence
         {
             return;
         }
+        if (_localStatus == RacePlayerStatus.Racing)
+        {
+            PublishLocal(RacePlayerStatus.Racing);
+        }
         _standings.Dissolve();
         UpdateBoard();
         Broadcast();
@@ -48,12 +52,11 @@ internal sealed partial class RacePresence
         }
         if (isVictory)
         {
+            Scoring.AwardBadges(RunManager.Instance, RaceRules.SoloPlayerId);
             ConcludeLocal(RacePlayerStatus.Summited);
         }
         else
         {
-            // This floor still counts if the next attempt ends in a forfeit.
-            PublishLocal(RacePlayerStatus.Racing);
             _ = TaskHelper.RunSafely(RestartAttemptAsync());
         }
     }
@@ -86,6 +89,7 @@ internal sealed partial class RacePresence
             RaceRoomRestart.Clear();
             RaceSaveIsolation.ResetTemporaryProgress();
             _paths.Clear();
+            Scoring.Reset();
             _cardAttempt++;
             _firstCombatOfAttempt = true;
             await _launch.Start(_game);

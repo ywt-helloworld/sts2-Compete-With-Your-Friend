@@ -19,6 +19,7 @@ internal static class RaceRules
 {
     internal const int MinimumPlayers = 2;
     internal const int MaximumPlayers = 4;
+    internal const int DefaultDifficulty = 8;
     internal const int MaxDifficulty = AscensionManager.maxAscensionAllowed;
     internal const ulong SoloPlayerId = 1;
 

@@ -25,16 +25,17 @@ internal sealed record RacePosition(int Act, int Floor, int Hp, int MaxHp, int[]
     internal static MapCoord Unpack(int point) => new(point & 255, point >> 8);
 }
 
-internal sealed record RaceEntry(ulong Id, RacePlayerStatus Status = RacePlayerStatus.Racing,
-    int Peak = 0, RacePosition? Position = null);
+internal sealed record RaceEntry(ulong Id, RaceScore Score, RacePlayerStatus Status = RacePlayerStatus.Racing,
+    RacePosition? Position = null);
 
-internal sealed record RaceReport(RacePlayerStatus Status, RacePosition Position);
+internal sealed record RaceReport(RacePlayerStatus Status, RacePosition Position, RaceScore Score);
 
 internal sealed record RaceBoard(RaceEntry[] Entries, ulong[] Winners, bool Dissolved);
 
 internal sealed class RaceStandings(IEnumerable<ulong> players)
 {
-    private readonly Dictionary<ulong, RaceEntry> _entries = players.ToDictionary(id => id, id => new RaceEntry(id));
+    private readonly Dictionary<ulong, RaceEntry> _entries =
+        players.ToDictionary(id => id, id => new RaceEntry(id, RaceScore.Empty));
     private ulong[] _winners = [];
     private bool _dissolved;
 
@@ -42,7 +43,8 @@ internal sealed class RaceStandings(IEnumerable<ulong> players)
     {
         if (_dissolved || !_entries.TryGetValue(sender, out var entry) || entry.Status != RacePlayerStatus.Racing ||
             report.Status is not (RacePlayerStatus.Racing or RacePlayerStatus.Forfeited or RacePlayerStatus.Summited) ||
-            report.Position?.IsValid() != true)
+            report.Position?.IsValid() != true || report.Score?.IsValid() != true ||
+            (report.Status != RacePlayerStatus.Summited && report.Score.Badges.Length > 0))
         {
             return false;
         }
@@ -50,14 +52,10 @@ internal sealed class RaceStandings(IEnumerable<ulong> players)
         _entries[sender] = entry with
         {
             Position = report.Position,
-            Peak = Math.Max(entry.Peak, report.Position.Floor),
+            Score = report.Score,
             Status = report.Status,
         };
-        if (report.Status == RacePlayerStatus.Summited && _winners.Length == 0)
-        {
-            _winners = [sender];
-        }
-        ResolveHighestFloor();
+        ResolveWinner();
         return true;
     }
 
@@ -68,20 +66,25 @@ internal sealed class RaceStandings(IEnumerable<ulong> players)
             return false;
         }
         _entries[id] = entry with { Status = RacePlayerStatus.Disconnected };
-        ResolveHighestFloor();
+        ResolveWinner();
         return true;
     }
 
-    internal void Dissolve() => _dissolved = true;
+    internal void Dissolve()
+    {
+        _dissolved = true;
+        ResolveWinner();
+    }
 
     internal RaceBoard Snapshot() => new(_entries.Values.ToArray(), _winners, _dissolved);
 
-    private void ResolveHighestFloor()
+    private void ResolveWinner()
     {
-        if (_winners.Length == 0 && _entries.Values.All(entry => entry.Status != RacePlayerStatus.Racing))
+        if (_winners.Length == 0 &&
+            (_dissolved || _entries.Values.All(entry => entry.Status != RacePlayerStatus.Racing)))
         {
-            int peak = _entries.Values.Max(entry => entry.Peak);
-            _winners = _entries.Values.Where(entry => entry.Peak == peak).Select(entry => entry.Id).ToArray();
+            int best = _entries.Values.Max(entry => entry.Score.Total);
+            _winners = _entries.Values.Where(entry => entry.Score.Total == best).Select(entry => entry.Id).ToArray();
         }
     }
 }

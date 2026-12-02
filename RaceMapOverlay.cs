@@ -86,8 +86,9 @@ internal sealed class RaceMapOverlay
     {
         Clear(_paths);
         Clear(_roster);
-        _winner.Visible = session.Board.Winners.Length > 0;
-        _winner.Text = _winner.Visible ? session.WinnerText() : "";
+        int ownScore = session.Scoring.Snapshot().Total;
+        _winner.Text = session.Board.Winners.Length > 0 ? session.WinnerText()
+            : MainFile.Text($"Your score · {ownScore}", $"你的积分 · {ownScore}");
         foreach (var opponent in session.Members.Where(member => !session.IsLocal(member.Id)))
         {
             var entry = session.Entry(opponent.Id);
@@ -101,7 +102,12 @@ internal sealed class RaceMapOverlay
                 MouseFilter = Control.MouseFilterEnum.Ignore,
                 SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
             };
-            player.AddChild(StatusLabel(opponent.Name, color, 23));
+            var title = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+            player.AddChild(title);
+            var name = StatusLabel(opponent.Name, color, 23);
+            name.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+            title.AddChild(name);
+            title.AddChild(StatusLabel(MainFile.Text($"{entry.Score.Total} pts", $"{entry.Score.Total} 分"), color, 23));
             if (entry.Position is { } position)
             {
                 string location = MainFile.Text($"Act {position.Act + 1} · Floor {position.Floor}",

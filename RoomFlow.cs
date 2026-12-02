@@ -20,7 +20,7 @@ internal static class RoomFlow
     private const int MaxPlayers = RaceRules.MaximumPlayers;
     private const string LobbyKey = "ywt_independent_run";
     private const string OwnerKey = "ywt_independent_run_owner";
-    private const string Protocol = "6";
+    private const string Protocol = "7";
     private static readonly SemaphoreSlim ConnectionGate = new(1);
     private static readonly ConditionalWeakTable<SteamHost, PublishedRoom> PublishedRooms = new();
     private static readonly ConditionalWeakTable<INetGameService, PublishedRoom> LobbyIds = new();
@@ -61,7 +61,7 @@ internal static class RoomFlow
 
             screen = PrepareScreen(stack, page);
             screen.InitializeMultiplayerAsHost(network, MaxPlayers);
-            var marker = ModelDb.GetById<IndependentRunMarker>(IndependentRunMarker.MarkerId).ToMutable();
+            var marker = RaceRules.Create(HeroRule.Individual, "", RaceRules.DefaultDifficulty);
             screen.Lobby.SetModifiers([.. screen.Lobby.Modifiers, marker]);
             if (!SteamMatchmaking.SetLobbyData(lobbyId, OwnerKey, network.NetId.ToString(CultureInfo.InvariantCulture)) ||
                 !SteamMatchmaking.SetLobbyData(lobbyId, LobbyKey, Protocol))

@@ -1,4 +1,5 @@
 using Godot;
+using MegaCrit.Sts2.Core.Localization;
 using MegaCrit.Sts2.Core.Nodes;
 using MegaCrit.Sts2.Core.Nodes.CommonUi;
 
@@ -87,8 +88,7 @@ internal sealed class RaceResultsView
             _rows.RemoveChild(child);
             child.QueueFree();
         }
-        foreach (var entry in board.Entries.OrderByDescending(entry => Array.IndexOf(board.Winners, entry.Id) >= 0)
-            .ThenByDescending(entry => entry.Peak))
+        foreach (var entry in board.Entries.OrderByDescending(entry => entry.Score.Total))
         {
             var row = new HBoxContainer();
             row.AddThemeConstantOverride("separation", 14);
@@ -96,13 +96,38 @@ internal sealed class RaceResultsView
             name.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
             name.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
             row.AddChild(name);
-            row.AddChild(CompeteStyle.Label(MainFile.Text($"Floor {entry.Peak}", $"最高 {entry.Peak} 层"), 22, "f3ce78"));
-            var status = CompeteStyle.Label(StatusText(entry.Status), 22, "b4ccd2");
+            var score = entry.Score;
+            var total = CompeteStyle.Label(MainFile.Text($"{score.Total} pts", $"{score.Total} 分"), 24, "f3ce78");
+            total.CustomMinimumSize = new Vector2(105, 0);
+            total.HorizontalAlignment = HorizontalAlignment.Right;
+            total.MouseFilter = Control.MouseFilterEnum.Pass;
+            string[] badges = score.Badges.Select(BadgeTitle).ToArray();
+            total.TooltipText = MainFile.Text(
+                $"Rooms {score.RoomPoints} · Badges +{badges.Length * RaceScore.BadgePoints} · SL −{score.Restarts * RaceScore.RestartCost}",
+                $"房间 {score.RoomPoints} · 徽章 +{badges.Length * RaceScore.BadgePoints} · SL −{score.Restarts * RaceScore.RestartCost}");
+            if (badges.Length > 0)
+            {
+                total.TooltipText += "\n" + string.Join(MainFile.Text(", ", "、"), badges);
+            }
+            row.AddChild(total);
+            var status = CompeteStyle.Label(board.Dissolved && entry.Status == RacePlayerStatus.Racing
+                ? MainFile.Text("Stopped", "已结束")
+                : StatusText(entry.Status), 22, "b4ccd2");
             status.CustomMinimumSize = new Vector2(120, 0);
             status.HorizontalAlignment = HorizontalAlignment.Right;
             row.AddChild(status);
             _rows.AddChild(row);
         }
+    }
+
+    private static string BadgeTitle(string id)
+    {
+        string key = id + ".title";
+        if (!LocString.Exists("badges", key))
+        {
+            return id;
+        }
+        return new LocString("badges", key).GetFormattedText();
     }
 
     internal void Close()

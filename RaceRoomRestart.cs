@@ -75,6 +75,7 @@ internal static class RaceRoomRestart
             save.RunTime = run.RunTime;
             var state = RunState.FromSerializable(save);
             await game.Transition.FadeOut(0.35f);
+            RacePresence.Current?.Scoring.RestartRoom(checkpoint.Act, checkpoint.Coord);
             run.CleanUp(graceful: false);
             await run.SetUpSavedSingleplayer(state, save);
             await game.LoadRun(state, save.PreFinishedRoom);
@@ -119,7 +120,7 @@ internal static class RaceRoomRestartPausePatch
         {
             AddAction(container, "CompeteForfeit", MainFile.Text("Forfeit race", "放弃比赛"), session.CanForfeit,
                 () => RaceResultsView.Confirm(__instance, MainFile.Text("Forfeit race", "放弃比赛"),
-                    MainFile.Text("Your highest floor will count toward the results.", "将以你到达过的最高层数结算。"),
+                    MainFile.Text("Your current score will count toward the results.", "将以当前积分结算。"),
                     session.Forfeit));
             AddAction(container, "CompeteDissolve", MainFile.Text("Dissolve room", "解散房间"),
                 session.IsHost && !session.Board.Dissolved,
@@ -137,7 +138,7 @@ internal static class RaceRoomRestartPausePatch
             button.Name = RestartButtonName;
             container.AddChild(button);
             container.MoveChild(button, resume.GetIndex() + 1);
-            button.GetNode<MegaLabel>("Label").SetTextAutoSize(MainFile.Text("Restart room (SL)", "重开房间（SL）"));
+            button.GetNode<MegaLabel>("Label").SetTextAutoSize(MainFile.Text("Restart room (SL) −2 pts", "重开房间（SL）扣 2 分"));
             button.Released += released =>
             {
                 if (RaceRoomRestart.CanRestart)
