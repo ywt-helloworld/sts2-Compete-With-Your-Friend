@@ -61,6 +61,7 @@ internal sealed partial class RacePresence
         _timer = new Godot.Timer { WaitTime = 0.02, ProcessMode = Node.ProcessModeEnum.Always };
         _timer.Timeout += Poll;
         _network.RegisterMessageHandler<RaceWireMessage>(OnMessage);
+        _network.RegisterMessageHandler<RaceCardMessage>(OnCardMessage);
         _network.Disconnected += OnDisconnected;
         if (_host != null)
         {
@@ -94,6 +95,7 @@ internal sealed partial class RacePresence
         session._timer.Stop();
         session._timer.QueueFree();
         session._network.UnregisterMessageHandler<RaceWireMessage>(session.OnMessage);
+        session._network.UnregisterMessageHandler<RaceCardMessage>(session.OnCardMessage);
         session._network.Disconnected -= session.OnDisconnected;
         if (session._host != null)
         {

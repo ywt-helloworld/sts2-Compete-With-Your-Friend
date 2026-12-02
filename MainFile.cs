@@ -83,6 +83,15 @@ internal static class MainMenuEntryPatch
             [$"{key}.title"] = MainFile.ModeName,
             [$"{key}.description"] = MainFile.Text("Race friends in separate solo runs with the same seed.", "好友使用相同种子，各自进行单人竞速。")
         });
+        string cardKey = AscendersJoy.CardId.Entry;
+        LocManager.Instance.GetTable("cards").MergeWith(new Dictionary<string, string>
+        {
+            [$"{cardKey}.title"] = MainFile.Text("Ascender's Joy", "进阶之喜"),
+            [$"{cardKey}.description"] = MainFile.Text(
+                "Exhaust a card in your Hand. If you win this combat, send a copy to each opponent's opening Hand in their next room with a combat.",
+                "消耗一张手牌。赢下本场战斗后，将一张复制品送入每位对手前往新房间后首场战斗的起手。"),
+            [$"{cardKey}.selectionScreenPrompt"] = MainFile.Text("Choose a card to Exhaust and send.", "选择一张要消耗并送给其他玩家的牌。"),
+        });
     }
 }
 

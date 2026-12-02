@@ -11,9 +11,8 @@ namespace IndependentRun;
 
 internal enum HeroRule
 {
-    Individual,
-    HostChoice,
-    SharedRandom,
+    Individual = 0,
+    HostChoice = 1,
 }
 
 internal static class RaceRules
@@ -39,23 +38,11 @@ internal static class RaceRules
         return marker;
     }
 
-    internal static IndependentRunMarker Seal(IndependentRunMarker settings, string seed)
-    {
-        if ((HeroRule)settings.HeroRule != HeroRule.SharedRandom)
-        {
-            return settings;
-        }
-
-        var heroes = Heroes().OrderBy(hero => hero.Id.Entry, StringComparer.Ordinal).ToArray();
-        var rng = new Rng(StringHelper.GetDeterministicHashCode(seed), "compete_shared_hero");
-        return Create(HeroRule.SharedRandom, heroes[rng.NextInt(heroes.Length)].Id.Entry, settings.Difficulty);
-    }
-
     internal static bool HasValidSetup(IndependentRunMarker settings) =>
         settings.Difficulty is >= 0 and <= MaxDifficulty &&
         (HeroRule)settings.HeroRule switch
         {
-            HeroRule.Individual or HeroRule.SharedRandom => true,
+            HeroRule.Individual => true,
             HeroRule.HostChoice => Heroes().Any(hero => hero.Id.Entry == settings.SharedHero),
             _ => false,
         };

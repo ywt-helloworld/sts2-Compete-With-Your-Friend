@@ -5,8 +5,10 @@
 ## 开始竞速
 
 1. 从主菜单打开 **Compete With Your Friends**。房主点「创建」，其他玩家点「加入」并选中 Steam 好友。
-2. 房主设置进阶难度和英雄规则。开局时自动生成全员共用的随机种子。英雄可各自选择，也可以由房主指定或随机抽取一个全员共用的英雄。
+2. 房主设置进阶难度和英雄规则，可指定全员使用同一英雄，也可让玩家自己选择。开局时自动生成全员共用的随机种子。
 3. 2～4 人全部准备后一起开局，各自进入一局单人爬塔。地图顶部显示对手所在幕、层数和当前血量。同幕的对手另有路线和位置标记。
+
+进阶 5 及以上时，每人的「进阶之灾」会替换成无色初始牌「进阶之喜」，首战起手可用。打出后选择一张手牌消耗。只有赢下本场战斗才会发送复制品。每位仍在竞速的对手进入新房间后，在遇到的第一场战斗首回合收到复制品。复制品仅在该场战斗中存在，手牌满时进入弃牌堆。胜利前重开会撤销本次待发送的牌，重打已结算的战斗不会重复发送。三次升级依次移除消耗、移除虚无、获得保留。
 
 进入房间后，按 Esc 并选择「重开房间（SL）」可回到刚进房时。战斗会从头开始，购物会退款并撤销获得的物品，事件则重新开放选项。篝火和宝箱也能重开。重开只影响自己的房间，比赛用时继续计算。快照随各自的爬塔推进而更新，退出竞速后清除。竞速进行中和结束后均无存档。
 
@@ -22,7 +24,7 @@
 
 ## 安装
 
-从 [GitHub Releases](https://github.com/ywt-helloworld/sts2-Compete-With-Your-Friend/releases/latest) 下载 `Compete-With-Your-Friends-*.zip`。解压后把整个 `IndependentRun` 文件夹放进游戏目录的 `mods`，确认文件位于 `mods/IndependentRun/IndependentRun.dll` 和 `mods/IndependentRun/IndependentRun.json`。重启游戏后，从主菜单进入 **Compete With Your Friends**。
+从 [GitHub Releases](https://github.com/ywt-helloworld/sts2-Compete-With-Your-Friend/releases/latest) 下载 `Compete-With-Your-Friends-*.zip`。把解压后的 `IndependentRun` 文件夹放入游戏目录的 `mods`，确认里面有 `IndependentRun.dll`、`IndependentRun.json` 和 `IndependentRun.pck`。重启游戏后，从主菜单进入 **Compete With Your Friends**。
 
 ## 从源码编译
 
@@ -32,5 +34,12 @@
 dotnet build -c Release '-p:Sts2Path=D:/SteamLibrary/steamapps/common/Slay the Spire 2'
 ```
 
-把 `bin/Release/net9.0` 下的 `IndependentRun.dll` 和 `IndependentRun.json` 放入游戏目录的 `mods/IndependentRun`，再从 Steam 启动游戏并启用该 Mod。
+用 Godot 4.5.1 导入并构建卡图包。以下命令在本目录运行，将 `godot` 替换为本机 Godot 可执行文件。
 
+```powershell
+godot --headless --path ArtPack --editor --import
+$pck = Join-Path (Resolve-Path 'bin/Release/net9.0') 'IndependentRun.pck'
+godot --headless --path ArtPack --script res://pack_art.gd -- $pck
+```
+
+把 `bin/Release/net9.0` 下的 `IndependentRun.dll`、`IndependentRun.json` 和 `IndependentRun.pck` 放入游戏目录的 `mods/IndependentRun`，再从 Steam 启动游戏并启用该 Mod。

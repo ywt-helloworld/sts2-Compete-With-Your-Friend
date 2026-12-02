@@ -39,8 +39,8 @@ internal static class RaceReadyPatches
             {
                 seed = SeedHelper.GetRandomSeed(null, 12);
             }
-            // The native start message carries the shared seed and the resolved hero.
-            modifiers = [RaceRules.Seal(settings, seed)];
+            // The native start message carries the shared seed and the host's settings.
+            modifiers = [settings];
         }
     }
 }

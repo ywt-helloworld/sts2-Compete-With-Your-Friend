@@ -86,6 +86,8 @@ internal sealed partial class RacePresence
             RaceRoomRestart.Clear();
             RaceSaveIsolation.ResetTemporaryProgress();
             _paths.Clear();
+            _cardAttempt++;
+            _firstCombatOfAttempt = true;
             await _launch.Start(_game);
             await _game.Transition.FadeIn(0.45f);
         }

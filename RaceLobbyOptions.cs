@@ -129,6 +129,7 @@ internal sealed class RaceLobbyOptions
         AccessTools.FieldRefAccess<NCustomRunScreen, Control>("_charButtonContainer");
 
     private readonly NCustomRunScreen _screen;
+    private readonly Control _background;
     private readonly VBoxContainer _layout;
     private readonly OptionButton _difficulty;
     private readonly OptionButton _heroRule;
@@ -140,6 +141,8 @@ internal sealed class RaceLobbyOptions
     private readonly HeroTile[] _tiles;
     private readonly Dictionary<string, NCharacterSelectButton> _stockHeroes;
     private readonly Dictionary<Control, bool> _stockVisibility = new();
+    private string? _backgroundPath;
+    private Control? _heroBackdrop;
 
     internal Control InitialFocus
     {
@@ -169,6 +172,8 @@ internal sealed class RaceLobbyOptions
             }
         }
 
+        _background = new Control { Name = "CompeteHeroBackground", MouseFilter = Control.MouseFilterEnum.Ignore };
+        _background.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
         _layout = new VBoxContainer
         {
             Name = "CompeteRaceOptions",
@@ -179,7 +184,7 @@ internal sealed class RaceLobbyOptions
             MouseFilter = Control.MouseFilterEnum.Ignore,
         };
         _layout.AddThemeConstantOverride("separation", 22);
-        _layout.AddChild(CompeteStyle.Label(MainFile.Text("Race lobby", "竞速大厅"), 48, "f3ce86"));
+        _layout.AddChild(CompeteStyle.Label(MainFile.ModeName, 48, "f3ce86"));
 
         var upper = new HBoxContainer();
         upper.AddThemeConstantOverride("separation", 22);
@@ -191,10 +196,11 @@ internal sealed class RaceLobbyOptions
             Enumerable.Range(0, RaceRules.MaxDifficulty + 1).Select(level => level.ToString()));
         _heroRule = AddOptions(settings, "CompeteHeroRule", MainFile.Text("Hero rule", "英雄规则"),
         [
-            MainFile.Text("Everyone chooses", "各自选择"),
-            MainFile.Text("Same hero · host chooses", "房主指定同一英雄"),
-            MainFile.Text("Same hero · random", "随机同一英雄"),
+            MainFile.Text("Host picks the same hero", "房主指定同一英雄"),
+            MainFile.Text("Players pick their own hero", "玩家自己选择"),
         ]);
+        _heroRule.SetItemId(0, (int)HeroRule.HostChoice);
+        _heroRule.SetItemId(1, (int)HeroRule.Individual);
 
         var heroSection = new VBoxContainer();
         heroSection.AddThemeConstantOverride("separation", 10);
@@ -243,7 +249,7 @@ internal sealed class RaceLobbyOptions
         footer.AddChild(_ready);
 
         _difficulty.ItemSelected += level => ChangeDifficulty((int)level);
-        _heroRule.ItemSelected += index => ChangeHeroRule((HeroRule)index);
+        _heroRule.ItemSelected += index => ChangeHeroRule((HeroRule)_heroRule.GetItemId((int)index));
     }
 
     internal void Attach()
@@ -252,6 +258,7 @@ internal sealed class RaceLobbyOptions
         {
             return;
         }
+        _screen.AddChild(_background);
         _screen.AddChild(_layout);
         foreach (string path in new[]
         {
@@ -278,20 +285,19 @@ internal sealed class RaceLobbyOptions
         var sharedHero = rule == HeroRule.HostChoice
             ? _tiles.FirstOrDefault(tile => tile.Hero.Id.Entry == marker.SharedHero)?.Hero
             : null;
+        var selectedHero = rule == HeroRule.Individual ? local.character : sharedHero;
+        UpdateBackground(selectedHero);
         _roster.Refresh(lobby, rule, sharedHero, starting);
         _difficulty.Select(marker.Difficulty);
-        _heroRule.Select(marker.HeroRule);
+        _heroRule.Select(_heroRule.GetItemIndex(marker.HeroRule));
         _difficulty.Disabled = _heroRule.Disabled = !canEdit;
 
-        _heroHeading.Text = rule switch
-        {
-            HeroRule.HostChoice => MainFile.Text("Shared hero", "共同英雄"),
-            HeroRule.SharedRandom => MainFile.Text("Random hero", "随机英雄"),
-            _ => MainFile.Text("Choose a hero", "选择英雄"),
-        };
+        _heroHeading.Text = rule == HeroRule.HostChoice
+            ? MainFile.Text("Shared hero", "共同英雄")
+            : MainFile.Text("Choose a hero", "选择英雄");
         foreach (var tile in _tiles)
         {
-            bool selected = (rule == HeroRule.Individual ? local.character : sharedHero)?.Id == tile.Hero.Id;
+            bool selected = selectedHero?.Id == tile.Hero.Id;
             bool available = rule == HeroRule.Individual
                 ? !local.isReady && _stockHeroes.TryGetValue(tile.Hero.Id.Entry, out var stock) && !stock.IsLocked
                 : rule == HeroRule.HostChoice && canEdit;
@@ -322,11 +328,37 @@ internal sealed class RaceLobbyOptions
 
     internal void Close()
     {
+        _background.Hide();
+        _background.QueueFree();
         _layout.Hide();
         _layout.QueueFree();
         foreach (var (control, visible) in _stockVisibility)
         {
             control.Visible = visible;
+        }
+    }
+
+    private void UpdateBackground(CharacterModel? hero)
+    {
+        string? path = hero?.CharacterSelectBg;
+        if (path == _backgroundPath)
+        {
+            return;
+        }
+
+        _backgroundPath = path;
+        _heroBackdrop?.Hide();
+        _heroBackdrop?.QueueFree();
+        _heroBackdrop = null;
+        if (path is { Length: > 0 } && ResourceLoader.Exists(path, "PackedScene"))
+        {
+            _heroBackdrop = ResourceLoader.Load<PackedScene>(path)?.InstantiateOrNull<Control>();
+            if (_heroBackdrop is { } backdrop)
+            {
+                backdrop.MouseFilter = Control.MouseFilterEnum.Ignore;
+                backdrop.Modulate = new Color(0.84f, 0.84f, 0.84f);
+                _background.AddChild(backdrop);
+            }
         }
     }
 

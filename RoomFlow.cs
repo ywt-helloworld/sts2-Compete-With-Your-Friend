@@ -20,7 +20,7 @@ internal static class RoomFlow
     private const int MaxPlayers = RaceRules.MaximumPlayers;
     private const string LobbyKey = "ywt_independent_run";
     private const string OwnerKey = "ywt_independent_run_owner";
-    private const string Protocol = "4";
+    private const string Protocol = "6";
     private static readonly SemaphoreSlim ConnectionGate = new(1);
     private static readonly ConditionalWeakTable<SteamHost, PublishedRoom> PublishedRooms = new();
     private static readonly ConditionalWeakTable<INetGameService, PublishedRoom> LobbyIds = new();
