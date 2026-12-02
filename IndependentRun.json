@@ -1,0 +1,12 @@
+{
+  "id": "IndependentRun",
+  "name": "Compete With Your Friends",
+  "author": "ywt.helloworld",
+  "description": "Race friends in separate solo runs, follow their map progress, and compete for the summit.",
+  "version": "1.3.0",
+  "min_game_version": "0.114.0",
+  "has_dll": true,
+  "has_pck": false,
+  "dependencies": [],
+  "affects_gameplay": true
+}
