@@ -31,7 +31,7 @@ internal sealed partial class RacePresence
 
     internal void Dissolve()
     {
-        if (_standings == null || _board.Dissolved)
+        if (_standings == null || RoomClosed)
         {
             return;
         }
@@ -46,7 +46,7 @@ internal sealed partial class RacePresence
 
     internal void OnRunEnded(bool isVictory)
     {
-        if (IsReviewing || IsRestartingAttempt || _board.Dissolved || _localStatus != RacePlayerStatus.Racing)
+        if (IsRestartingAttempt || !TracksScore)
         {
             return;
         }
@@ -80,7 +80,7 @@ internal sealed partial class RacePresence
             // Let the native kill and combat teardown finish before replacing the local run.
             await Task.Yield();
             await _game.Transition.FadeOut(0.45f);
-            if (_board.Dissolved)
+            if (RoomClosed)
             {
                 return;
             }

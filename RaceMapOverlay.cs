@@ -19,50 +19,52 @@ internal sealed class RaceMapOverlay
         [new("79def3"), new("ff9eaa"), new("b2ef99"), new("e0b9ff")];
 
     private readonly Node2D _paths;
-    private readonly HBoxContainer _roster;
-    private readonly Label _winner;
+    private readonly Button _toggle;
+    private readonly PanelContainer _popup;
+    private readonly VBoxContainer _roster;
 
     private RaceMapOverlay(NMapScreen screen)
     {
         _paths = new Node2D { Name = "CompetePaths" };
         GetMapContainer(screen).AddChild(_paths);
-        var legend = new PanelContainer
+        var controls = new VBoxContainer
         {
             Name = "CompeteMapStatus",
-            AnchorLeft = 0.18f,
-            AnchorRight = 0.82f,
+            AnchorLeft = 0.5f,
+            AnchorRight = 0.5f,
+            OffsetLeft = -208,
+            OffsetRight = 208,
             OffsetTop = 100,
             OffsetBottom = 100,
             MouseFilter = Control.MouseFilterEnum.Ignore,
         };
-        legend.AddThemeStyleboxOverride("panel", new StyleBoxFlat
+        controls.AddThemeConstantOverride("separation", 8);
+        screen.AddChild(controls);
+
+        _toggle = CompeteStyle.Button("", "263d49");
+        _toggle.Name = "CompeteOpponentsButton";
+        _toggle.ToggleMode = true;
+        _toggle.CustomMinimumSize = new Vector2(202, 44);
+        _toggle.SizeFlagsHorizontal = Control.SizeFlags.ShrinkCenter;
+        _toggle.AddThemeFontSizeOverride("font_size", 21);
+        controls.AddChild(_toggle);
+
+        _popup = new PanelContainer
         {
-            BgColor = new Color("15232af2"),
-            CornerRadiusTopLeft = 10,
-            CornerRadiusTopRight = 10,
-            CornerRadiusBottomLeft = 10,
-            CornerRadiusBottomRight = 10,
-            ContentMarginLeft = 16,
-            ContentMarginRight = 16,
-            ContentMarginTop = 12,
-            ContentMarginBottom = 12,
-        });
-        var body = new VBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
-        body.AddThemeConstantOverride("separation", 9);
-        legend.AddChild(body);
-        _winner = new Label
-        {
-            HorizontalAlignment = HorizontalAlignment.Center,
-            TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis,
-            MouseFilter = Control.MouseFilterEnum.Ignore,
+            Name = "CompeteOpponentsPopup",
+            Visible = false,
+            MouseFilter = Control.MouseFilterEnum.Stop,
         };
-        _winner.AddThemeFontSizeOverride("font_size", 22);
-        _winner.AddThemeColorOverride("font_color", new Color("f5ce70"));
-        body.AddChild(_winner);
-        _roster = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
-        _roster.AddThemeConstantOverride("separation", 20);
-        body.AddChild(_roster);
-        screen.AddChild(legend);
+        _popup.AddThemeStyleboxOverride("panel", CompeteStyle.Surface("172a34fa", 12, 13));
+        controls.AddChild(_popup);
+        _roster = new VBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+        _roster.AddThemeConstantOverride("separation", 8);
+        _popup.AddChild(_roster);
+        _toggle.Toggled += expanded =>
+        {
+            _popup.Visible = expanded;
+            Refresh(screen);
+        };
     }
 
     [HarmonyPostfix]
@@ -72,6 +74,17 @@ internal sealed class RaceMapOverlay
     [HarmonyPostfix]
     [HarmonyPatch(nameof(NMapScreen.SetMap))]
     private static void OnMapBuilt(NMapScreen __instance) => Refresh(__instance);
+
+    [HarmonyPostfix]
+    [HarmonyPatch(nameof(NMapScreen.Close))]
+    private static void OnMapClosed(NMapScreen __instance)
+    {
+        if (Overlays.TryGetValue(__instance, out var overlay))
+        {
+            overlay._toggle.SetPressedNoSignal(false);
+            overlay._popup.Hide();
+        }
+    }
 
     internal static void Refresh(NMapScreen screen)
     {
@@ -87,8 +100,8 @@ internal sealed class RaceMapOverlay
         Clear(_paths);
         Clear(_roster);
         int ownScore = session.Scoring.Snapshot().Total;
-        _winner.Text = session.Board.Winners.Length > 0 ? session.WinnerText()
-            : MainFile.Text($"Your score · {ownScore}", $"你的积分 · {ownScore}");
+        string arrow = _popup.Visible ? "▴" : "▾";
+        _toggle.Text = MainFile.Text($"Score {ownScore} · Rivals {arrow}", $"积分 {ownScore} · 对手 {arrow}");
         foreach (var opponent in session.Members.Where(member => !session.IsLocal(member.Id)))
         {
             var entry = session.Entry(opponent.Id);
@@ -97,27 +110,37 @@ internal sealed class RaceMapOverlay
             {
                 color.A = 0.75f;
             }
-            var player = new VBoxContainer
+            if (entry.Position is { } route && state.CurrentActIndex < route.Paths.Length)
             {
-                MouseFilter = Control.MouseFilterEnum.Ignore,
-                SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
-            };
+                DrawPath(screen, state, opponent.Slot, route, color, entry.Status == RacePlayerStatus.Racing);
+            }
+            if (!_popup.Visible)
+            {
+                continue;
+            }
+
+            var card = new PanelContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+            card.AddThemeStyleboxOverride("panel", CompeteStyle.Surface("213744", 8, 10));
+            _roster.AddChild(card);
+            var player = new VBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+            card.AddChild(player);
             var title = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+            title.AddThemeConstantOverride("separation", 14);
             player.AddChild(title);
             var name = StatusLabel(opponent.Name, color, 23);
             name.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+            name.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
             title.AddChild(name);
-            title.AddChild(StatusLabel(MainFile.Text($"{entry.Score.Total} pts", $"{entry.Score.Total} 分"), color, 23));
+            var points = StatusLabel(MainFile.Text($"{entry.Score.Total} pts", $"{entry.Score.Total} 分"), new Color("f5ce70"), 23);
+            points.Name = "CompeteOpponentScore";
+            points.HorizontalAlignment = HorizontalAlignment.Right;
+            title.AddChild(points);
             if (entry.Position is { } position)
             {
                 string location = MainFile.Text($"Act {position.Act + 1} · Floor {position.Floor}",
                     $"第 {position.Act + 1} 幕 · 第 {position.Floor} 层");
                 string hp = MainFile.Text($"{position.Hp}/{position.MaxHp} HP", $"{position.Hp}/{position.MaxHp} 血");
                 player.AddChild(StatusLabel($"{location}   {hp}", new Color("e8eeee"), 20));
-                if (state.CurrentActIndex < position.Paths.Length)
-                {
-                    DrawPath(screen, state, opponent.Slot, position, color, entry.Status == RacePlayerStatus.Racing);
-                }
             }
             if (entry.Position == null || entry.Status != RacePlayerStatus.Racing)
             {
@@ -125,7 +148,6 @@ internal sealed class RaceMapOverlay
                     ? MainFile.Text("Syncing HP…", "血量同步中…")
                     : RaceResultsView.StatusText(entry.Status), new Color("d1dcdd"), 19));
             }
-            _roster.AddChild(player);
         }
     }
 
@@ -134,7 +156,6 @@ internal sealed class RaceMapOverlay
         var label = new Label
         {
             Text = value,
-            TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis,
             MouseFilter = Control.MouseFilterEnum.Ignore,
         };
         label.AddThemeFontSizeOverride("font_size", size);

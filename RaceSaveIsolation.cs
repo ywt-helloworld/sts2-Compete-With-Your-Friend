@@ -3,14 +3,22 @@ using MegaCrit.Sts2.Core.Rooms;
 using MegaCrit.Sts2.Core.Runs;
 using MegaCrit.Sts2.Core.Saves;
 using MegaCrit.Sts2.Core.Saves.Managers;
+using MegaCrit.Sts2.Core.Saves.Migrations;
 
 namespace IndependentRun;
 
 internal static class RaceSaveIsolation
 {
-    private static ProgressState? _normalProgress;
+    private static readonly AccessTools.FieldRef<SaveManager, ProgressSaveManager> ProgressManager =
+        AccessTools.FieldRefAccess<SaveManager, ProgressSaveManager>("_progressSaveManager");
+    private static readonly AccessTools.FieldRef<SaveManager, MigrationManager> Migrations =
+        AccessTools.FieldRefAccess<SaveManager, MigrationManager>("_migrationManager");
 
-    internal static bool IsActive => _normalProgress != null;
+    private sealed record ProgressScope(SaveManager Saves, ProgressSaveManager Original);
+
+    private static ProgressScope? _scope;
+
+    internal static bool IsActive => _scope != null;
 
     internal static void Begin()
     {
@@ -20,21 +28,55 @@ internal static class RaceSaveIsolation
         }
 
         var saves = SaveManager.Instance;
-        _normalProgress = saves.Progress;
-        ResetTemporaryProgress();
+        // Combat can save directly through the progress manager. Give the race its own
+        // manager and store so even a write that bypasses a Harmony guard stays isolated.
+        var temporary = new ProgressSaveManager(saves.CurrentProfileId, new RaceProgressStore(), Migrations(saves))
+        {
+            Progress = new ProgressState { EnableFtues = false }
+        };
+        _scope = new ProgressScope(saves, ProgressManager(saves));
+        ProgressManager(saves) = temporary;
     }
 
-    internal static void ResetTemporaryProgress() =>
-        SaveManager.Instance.Progress = new ProgressState { EnableFtues = false };
+    internal static void ResetTemporaryProgress()
+    {
+        if (_scope is { } scope)
+        {
+            ProgressManager(scope.Saves).Progress = new ProgressState { EnableFtues = false };
+        }
+    }
 
     internal static void End()
     {
-        if (_normalProgress is { } original)
+        if (_scope is { } scope)
         {
-            SaveManager.Instance.Progress = original;
-            _normalProgress = null;
+            ProgressManager(scope.Saves) = scope.Original;
+            _scope = null;
         }
     }
+}
+
+internal sealed class RaceProgressStore : ISaveStore
+{
+    public string? ReadFile(string path) => null;
+    public Task<string?> ReadFileAsync(string path) => Task.FromResult<string?>(null);
+    public void WriteFile(string path, string data) { }
+    public void WriteFile(string path, byte[] data) { }
+    public Task WriteFileAsync(string path, string data) => Task.CompletedTask;
+    public Task WriteFileAsync(string path, byte[] data) => Task.CompletedTask;
+    public bool FileExists(string path) => false;
+    public bool DirectoryExists(string path) => false;
+    public void DeleteFile(string path) { }
+    public void RenameFile(string oldPath, string newPath) { }
+    public string[] GetFilesInDirectory(string path) => [];
+    public string[] GetDirectoriesInDirectory(string path) => [];
+    public void CreateDirectory(string path) { }
+    public void DeleteDirectory(string path) { }
+    public void DeleteTemporaryFiles(string path) { }
+    public DateTimeOffset GetLastModifiedTime(string path) => DateTimeOffset.MinValue;
+    public int GetFileSize(string path) => 0;
+    public void SetLastModifiedTime(string path, DateTimeOffset time) { }
+    public string GetFullPath(string path) => throw new NotSupportedException("Race progress has no disk path.");
 }
 
 [HarmonyPatch(typeof(RunManager), nameof(RunManager.CleanUp))]

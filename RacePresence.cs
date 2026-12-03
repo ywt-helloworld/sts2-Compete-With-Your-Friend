@@ -35,6 +35,7 @@ internal sealed partial class RacePresence
     private string _lastProgress = "";
     private string _lastBoardReceived = "";
     private RacePlayerStatus _localStatus;
+    private NetErrorInfo? _connectionError;
     private RaceResultsView? _view;
 
     internal static RacePresence? Current { get; private set; }
@@ -44,7 +45,9 @@ internal sealed partial class RacePresence
     internal bool IsHost => _host != null;
     internal bool IsRestartingAttempt { get; private set; }
     internal bool IsReviewing { get; private set; }
-    internal bool TracksScore => !IsReviewing && !_board.Dissolved && _localStatus == RacePlayerStatus.Racing;
+    internal bool RoomClosed => _board.Dissolved || _connectionError.HasValue;
+    internal NetError? ConnectionError => _connectionError?.GetReason();
+    internal bool TracksScore => !IsReviewing && !RoomClosed && _localStatus == RacePlayerStatus.Racing;
     internal bool CanForfeit => TracksScore && !IsRestartingAttempt &&
         RunManager.Instance.IsInProgress && !RunManager.Instance.HasRunEnded;
 
@@ -80,6 +83,7 @@ internal sealed partial class RacePresence
 
     internal void Attach()
     {
+        _game.RemoteCursorContainer?.Deinitialize();
         if (IsHost && SteamInitializer.Initialized && RoomFlow.GetLobbyId(_network) is { } room)
         {
             SteamMatchmaking.SetLobbyJoinable(room, false);
@@ -142,14 +146,13 @@ internal sealed partial class RacePresence
         {
             return;
         }
-        if (_board.Dissolved && !IsReviewing && !IsRestartingAttempt && !RaceRoomRestart.IsRestarting &&
-            RaceSaveIsolation.IsActive)
+        if (RoomClosed && !IsReviewing && !IsRestartingAttempt && !RaceRoomRestart.IsRestarting &&
+            !RunManager.Instance.IsChangingRooms && RaceSaveIsolation.IsActive)
         {
             _ = TaskHelper.RunSafely(ReviewAsync());
         }
         ulong now = Time.GetTicksMsec();
-        if (now >= _nextProgress && !_board.Dissolved && _localStatus == RacePlayerStatus.Racing &&
-            !IsReviewing && !IsRestartingAttempt && !RaceRoomRestart.IsRestarting)
+        if (now >= _nextProgress && TracksScore && !IsRestartingAttempt && !RaceRoomRestart.IsRestarting)
         {
             _nextProgress = now + 300;
             PublishLocal(RacePlayerStatus.Racing);
@@ -227,17 +230,21 @@ internal sealed partial class RacePresence
     {
         if (_standings?.Disconnect(id) == true)
         {
+            MainFile.Log.Info($"Competition peer {id} disconnected ({error.GetReason()}). The host room remains open.");
             UpdateBoard();
         }
     }
 
     private void OnDisconnected(NetErrorInfo error)
     {
-        if (!_board.Dissolved)
+        if (_connectionError.HasValue)
         {
-            _board = _board with { Dissolved = true };
-            Repaint();
+            return;
         }
+        // Dissolution is carried by a board from the host, independently of transport failures.
+        _connectionError = error;
+        MainFile.Log.Info($"Competition transport disconnected: {error.GetReason()}.");
+        Repaint();
     }
 
     private void UpdateBoard()

@@ -1,4 +1,5 @@
 using Godot;
+using MegaCrit.Sts2.Core.Entities.Multiplayer;
 using MegaCrit.Sts2.Core.Localization;
 using MegaCrit.Sts2.Core.Nodes;
 using MegaCrit.Sts2.Core.Nodes.CommonUi;
@@ -70,16 +71,13 @@ internal sealed class RaceResultsView
         _heading.Text = board.Winners.Length == 0
             ? MainFile.Text("Race results", "竞速成绩")
             : _session.WinnerText();
-        _status.Text = board.Dissolved
-            ? MainFile.Text("Room dissolved", "房间已解散")
-            : someoneClimbing ? MainFile.Text("Waiting for other players", "等待其他玩家结束")
-            : MainFile.Text("Race complete", "比赛结束");
+        _status.Text = RoomStatus(board, someoneClimbing);
         if (_dissolve != null)
         {
-            _dissolve.Visible = !board.Dissolved && someoneClimbing;
+            _dissolve.Visible = !_session.RoomClosed && someoneClimbing;
         }
-        _leave.Visible = !_session.IsHost || board.Dissolved || !someoneClimbing;
-        _leave.Text = board.Dissolved || !someoneClimbing
+        _leave.Visible = !_session.IsHost || _session.RoomClosed || !someoneClimbing;
+        _leave.Text = _session.RoomClosed || !someoneClimbing
             ? MainFile.Text("Back to main menu", "返回主菜单")
             : MainFile.Text("Leave room", "退出房间");
 
@@ -110,14 +108,32 @@ internal sealed class RaceResultsView
                 total.TooltipText += "\n" + string.Join(MainFile.Text(", ", "、"), badges);
             }
             row.AddChild(total);
-            var status = CompeteStyle.Label(board.Dissolved && entry.Status == RacePlayerStatus.Racing
-                ? MainFile.Text("Stopped", "已结束")
+            var status = CompeteStyle.Label(_session.RoomClosed && entry.Status == RacePlayerStatus.Racing
+                ? board.Dissolved ? MainFile.Text("Stopped", "已结束") : MainFile.Text("Last synced", "离线前记录")
                 : StatusText(entry.Status), 22, "b4ccd2");
             status.CustomMinimumSize = new Vector2(120, 0);
             status.HorizontalAlignment = HorizontalAlignment.Right;
             row.AddChild(status);
             _rows.AddChild(row);
         }
+    }
+
+    private string RoomStatus(RaceBoard board, bool someoneClimbing)
+    {
+        if (board.Dissolved)
+        {
+            return MainFile.Text("The host dissolved the room", "房主已解散房间");
+        }
+        if (!someoneClimbing)
+        {
+            return MainFile.Text("Race complete", "比赛结束");
+        }
+        return _session.ConnectionError switch
+        {
+            NetError.Timeout => MainFile.Text("Room connection timed out", "房间连接超时"),
+            not null => MainFile.Text("Lost connection to the room", "房间连接已中断"),
+            _ => MainFile.Text("Waiting for other players", "等待其他玩家结束"),
+        };
     }
 
     private static string BadgeTitle(string id)

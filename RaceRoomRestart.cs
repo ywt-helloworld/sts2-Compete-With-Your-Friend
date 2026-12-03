@@ -26,7 +26,7 @@ internal static class RaceRoomRestart
         {
             var run = RunManager.Instance;
             return RaceSaveIsolation.IsActive && !IsRestarting && !run.IsChangingRooms && !run.HasRunEnded &&
-                RacePresence.Current?.Board.Dissolved != true &&
+                RacePresence.Current?.RoomClosed != true &&
                 _checkpoint is { } checkpoint &&
                 run.DebugOnlyGetState() is { CurrentRoom: not null and not MapRoom } state &&
                 state.CurrentActIndex == checkpoint.Act && state.CurrentMapCoord == checkpoint.Coord;
@@ -123,7 +123,7 @@ internal static class RaceRoomRestartPausePatch
                     MainFile.Text("Your current score will count toward the results.", "将以当前积分结算。"),
                     session.Forfeit));
             AddAction(container, "CompeteDissolve", MainFile.Text("Dissolve room", "解散房间"),
-                session.IsHost && !session.Board.Dissolved,
+                session.IsHost && !session.RoomClosed,
                 () => RaceResultsView.Confirm(__instance, MainFile.Text("Dissolve room", "解散房间"),
                     MainFile.Text("Players still racing will return to the results.", "仍在爬塔的玩家会返回结算界面。"),
                     session.Dissolve));

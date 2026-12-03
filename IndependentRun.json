@@ -3,7 +3,7 @@
   "name": "Compete With Your Friends",
   "author": "ywt.helloworld",
   "description": "Race friends in separate solo runs, follow their map progress, and compete for the summit.",
-  "version": "1.5.0",
+  "version": "1.5.2",
   "min_game_version": "0.114.0",
   "has_dll": true,
   "has_pck": true,

@@ -35,10 +35,10 @@ internal sealed partial class RacePresence
     private bool _victoryCommitted;
 
     private bool IsRacing(ulong id) =>
-        !_board.Dissolved && _board.Entries.Any(entry => entry.Id == id && entry.Status == RacePlayerStatus.Racing);
+        !RoomClosed && _board.Entries.Any(entry => entry.Id == id && entry.Status == RacePlayerStatus.Racing);
 
     internal bool HasCardRecipients => ReferenceEquals(Current, this) && RaceSaveIsolation.IsActive &&
-        _network.IsConnected && !_board.Dissolved && _localStatus == RacePlayerStatus.Racing &&
+        _network.IsConnected && TracksScore &&
         _board.Entries.Any(entry => entry.Id != _localId && entry.Status == RacePlayerStatus.Racing);
 
     internal void StageCard(ICombatState combat, SerializableCard card)
@@ -114,7 +114,7 @@ internal sealed partial class RacePresence
 
     private void ForwardCard(RaceCardMessage message, SerializableCard card, ulong sender)
     {
-        if (_board.Dissolved)
+        if (RoomClosed)
         {
             return;
         }
@@ -168,7 +168,7 @@ internal sealed partial class RacePresence
     internal async Task FillOpeningHand(Task original, ICombatState combat, Player player)
     {
         await original;
-        if (!ReferenceEquals(Current, this) || _board.Dissolved || _openingPrepared ||
+        if (!ReferenceEquals(Current, this) || RoomClosed || _openingPrepared ||
             player.PlayerCombatState is not { TurnNumber: 1 } playerCombat)
         {
             return;
